@@ -1,0 +1,12 @@
+{
+  "snapshot_date": "2011-12-10",
+  "inactivity_threshold_days": 90,
+  "customer_count": 5881,
+  "retained_customer_count": 2890,
+  "churned_customer_count": 2991,
+  "retention_rate": 0.4914,
+  "churn_rate": 0.5086,
+  "revenue_at_risk": 3391383.66,
+  "at_risk_segment_historical_revenue": 2788885.23,
+  "cohort_initial_customers": 5881
+}
