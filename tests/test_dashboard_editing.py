@@ -1,3 +1,5 @@
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -5,6 +7,21 @@ from streamlit.testing.v1 import AppTest
 
 
 class UploadedDatasetEditingTests(unittest.TestCase):
+    def test_dashboard_starts_without_processed_demo_files(self) -> None:
+        project_root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            app_path = Path(temporary_directory) / "dashboard" / "app.py"
+            app_path.parent.mkdir()
+            shutil.copy2(project_root / "dashboard" / "app.py", app_path)
+
+            app = AppTest.from_file(str(app_path)).run(timeout=60)
+
+        self.assertEqual(len(app.exception), 0)
+        self.assertIn(
+            "Inactive (>90d)",
+            [metric.label for metric in app.metric],
+        )
+
     def test_edit_columns_then_analyze_computed_revenue(self) -> None:
         app_path = Path(__file__).resolve().parents[1] / "dashboard" / "app.py"
         app = AppTest.from_file(str(app_path)).run(timeout=30)

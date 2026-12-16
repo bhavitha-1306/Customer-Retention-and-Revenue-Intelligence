@@ -17,6 +17,24 @@ from src.advanced_analytics import (
     simulate_campaign_roi,
 )
 from src.data_cleaning import clean_retail_data
+from src.demo_data import build_demo_sales
+
+
+class DemoDataTests(unittest.TestCase):
+    def test_demo_sales_support_customer_and_cohort_analysis(self) -> None:
+        sales = build_demo_sales()
+
+        self.assertEqual(sales["customer_id"].nunique(), 24)
+        self.assertGreater(sales["invoice"].nunique(), 24)
+        self.assertGreaterEqual(
+            sales["order_date"].dt.to_period("M").nunique(),
+            6,
+        )
+        self.assertTrue(
+            (sales["quantity"] * sales["unit_price"]).round(8).equals(
+                sales["line_revenue"].round(8)
+            )
+        )
 
 
 class DataCleaningTests(unittest.TestCase):

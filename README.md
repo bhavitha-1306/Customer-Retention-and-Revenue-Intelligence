@@ -216,3 +216,20 @@ repeat purchase, revenue, revenue-at-risk, CLV, churn, focus, and retention
 offer questions. It also includes the cleaning report for uploaded datasets.
 
 Without an upload, the dashboard loads the original public dataset as a demo.
+
+## Deploy on Streamlit Community Cloud
+
+The dashboard is a Streamlit application, so deploy it on Streamlit Community
+Cloud rather than Vercel:
+
+1. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with
+   GitHub and choose **Create app**.
+2. Select repository `bhavitha-1306/Customer-Retention-and-Revenue-Intelligence`
+   and branch `main`.
+3. Set the app file path to `dashboard/app.py`, then deploy.
+
+The repository intentionally excludes the large raw workbook and processed
+transaction files. If those local artifacts are absent, the dashboard starts
+with a small synthetic sample so the hosted app remains usable. Upload a
+customer transaction CSV or Excel file in the app to analyze your own data.
+Do not commit private customer datasets or database credentials.

@@ -34,6 +34,7 @@ from src.advanced_analytics import (
     remove_optional_columns,
     simulate_campaign_roi,
 )
+from src.demo_data import build_demo_sales
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -42,14 +43,29 @@ REPORTS_DIR = PROJECT_ROOT / "reports"
 
 
 @st.cache_data
-def load_demo_data():
-    sales = pd.read_csv(
-        DATA_DIR / "sales_cleaned.csv",
-        parse_dates=["invoice_date", "order_date"],
+def load_demo_data(inactivity_days=90):
+    sales_path = DATA_DIR / "sales_cleaned.csv"
+    rfm_path = DATA_DIR / "customer_rfm.csv"
+    churn_path = DATA_DIR / "churn_predictions.csv"
+
+    if all(path.is_file() for path in [sales_path, rfm_path, churn_path]):
+        sales = pd.read_csv(
+            sales_path,
+            parse_dates=["invoice_date", "order_date"],
+        )
+        rfm = pd.read_csv(rfm_path)
+        rfm["segment"] = assign_rfm_segments(rfm)
+        churn = pd.read_csv(churn_path)
+        return sales, rfm, churn
+
+    sales = build_demo_sales()
+    rfm, churn, _ = build_uploaded_analytics(sales, inactivity_days)
+    churn["churn_probability"] = np.where(
+        churn["churn"].eq(1),
+        0.85,
+        0.15,
     )
-    rfm = pd.read_csv(DATA_DIR / "customer_rfm.csv")
-    rfm["segment"] = assign_rfm_segments(rfm)
-    churn = pd.read_csv(DATA_DIR / "churn_predictions.csv")
+    churn["predicted_churn"] = churn["churn"].astype("int64")
     return sales, rfm, churn
 
 
@@ -448,7 +464,7 @@ st.set_page_config(
     layout="wide",
 )
 st.title("Customer Retention and Revenue Intelligence")
-st.caption("Upload a CSV or Excel dataset, or use the included demo data.")
+st.caption("Upload a CSV or Excel dataset, or explore the included demo data.")
 
 st.sidebar.header("Data source")
 uploaded_file = st.sidebar.file_uploader(
@@ -464,15 +480,35 @@ inactivity_days = st.sidebar.slider(
 )
 
 if uploaded_file is None:
-    sales, rfm, churn = load_demo_data()
+    has_processed_demo_data = all(
+        (DATA_DIR / name).is_file()
+        for name in [
+            "sales_cleaned.csv",
+            "customer_rfm.csv",
+            "churn_predictions.csv",
+        ]
+    )
+    demo_is_synthetic = not has_processed_demo_data
+    sales, rfm, churn = load_demo_data(inactivity_days)
+    if demo_is_synthetic:
+        st.info(
+            "Using a small synthetic sample because the full local dataset is "
+            "not included in this deployment. Its inactivity scores are "
+            "illustrative, not model predictions."
+        )
     cleaning_report = None
+    churn_status_column = (
+        "churn" if demo_is_synthetic else "predicted_churn"
+    )
     kpis = {
-        "snapshot_date": "2011-12-10",
+        "snapshot_date": (
+            sales["order_date"].max() + pd.Timedelta(days=1)
+        ).date().isoformat(),
         "inactivity_threshold_days": inactivity_days,
         "customer_count": len(rfm),
-        "churned_customer_count": int(churn["predicted_churn"].sum()),
-        "retention_rate": float((churn["predicted_churn"] == 0).mean()),
-        "churn_rate": float(churn["predicted_churn"].mean()),
+        "churned_customer_count": int(churn[churn_status_column].sum()),
+        "retention_rate": float((churn[churn_status_column] == 0).mean()),
+        "churn_rate": float(churn[churn_status_column].mean()),
         "revenue_at_risk": float(
             rfm.loc[
                 rfm["recency_days"] > inactivity_days,
@@ -481,6 +517,7 @@ if uploaded_file is None:
         ),
     }
 else:
+    demo_is_synthetic = False
     uploaded_bytes = uploaded_file.getvalue()
     upload_key = hashlib.sha256(uploaded_bytes).hexdigest()
     if st.session_state.get("dataset_upload_key") != upload_key:
@@ -889,8 +926,12 @@ col1.metric("Customers", f"{len(rfm_filtered):,}")
 col2.metric("Orders", f"{sales_filtered['invoice'].nunique():,}")
 col3.metric("Revenue", f"{sales_filtered['line_revenue'].sum():,.2f}")
 col4.metric(
-    "Predicted Churn",
-    f"{int(churn_filtered['predicted_churn'].sum()):,}",
+    f"Inactive (>{inactivity_days}d)"
+    if demo_is_synthetic
+    else "Predicted Churn",
+    f"{int(churn_filtered['churn'].sum()):,}"
+    if demo_is_synthetic
+    else f"{int(churn_filtered['predicted_churn'].sum()):,}",
 )
 
 tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
@@ -1214,6 +1255,11 @@ with tab6:
         f"Inactivity churn rate: {kpis.get('churn_rate', 0):.2%} "
         f"| Revenue at risk: {kpis.get('revenue_at_risk', 0):,.2f}"
     )
+    if demo_is_synthetic:
+        st.caption(
+            "Synthetic demo only: the displayed 0.85/0.15 scores illustrate "
+            "the inactivity rule and are not learned churn probabilities."
+        )
 
 with tab6:
     st.subheader("Retention targets")
